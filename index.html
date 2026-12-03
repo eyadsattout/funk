@@ -94,6 +94,12 @@ input.code{text-transform:uppercase;letter-spacing:3px}
   box-shadow:0 0 0 8px rgba(255,63,164,.35),0 0 0 22px rgba(255,63,164,.14),0 0 90px rgba(255,63,164,.9)}
 #talk:disabled{filter:grayscale(.7) brightness(.6);box-shadow:none}
 #talk .ico{font-size:40px;display:block;margin-bottom:4px}
+.latch{margin:0 auto 14px;max-width:300px;font-weight:700;border-radius:999px}
+.latch.on{border:0;color:#fff;background:linear-gradient(90deg,var(--pink),#ff7a59);box-shadow:0 0 26px rgba(255,63,164,.6);animation:pulse 1.4s ease-in-out infinite}
+.latch:disabled{opacity:.4}
+.call.on{border:0;color:#fff;background:linear-gradient(90deg,#16c784,#0fa3b1);box-shadow:0 0 26px rgba(22,199,132,.6);animation:pulse 1.4s ease-in-out infinite}
+.call.ring{border-color:#16c784;color:#7dffc4;animation:pulse .9s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
 
 .status{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;color:var(--muted)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
@@ -201,6 +207,8 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     <div id="incoming"></div>
     <button class="glow hidden" id="unlockBtn" style="margin-top:8px">🔊 Tippe hier, um den Ton einzuschalten</button>
     <div id="talkWrap"><button id="talk" disabled><span class="ico">🎙️</span>Halten &amp;<br>sprechen</button></div>
+    <button id="latchBtn" class="latch" disabled>🎙️ Mikro dauerhaft an</button>
+    <button id="callBtn" class="latch call" disabled>📞 Anruf-Modus (wie Telefon)</button>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinde …</span></div>
     <p class="small center" style="margin:6px 0 12px">Bildschirm bleibt an, solange die App offen ist. · <span class="verTxt"></span></p>
     <footer><button id="shareBtn2">Link senden</button><button id="stopBtn">Beenden</button></footer>
@@ -213,7 +221,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const APP_VERSION = 6;
+  const APP_VERSION = 7;
   const PEOPLE = { eyad: { name: 'Eyad', idx: 1, other: 'shatha' }, shatha: { name: 'Shatha', idx: 2, other: 'eyad' } };
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const PREFIX = 'es-funk-v1-';
@@ -344,7 +352,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   function setStatus(state, text){
     $('dot').className = 'dot' + (state === 'on' ? ' on' : state === 'off' ? ' off' : '');
     $('statusText').textContent = text;
-    connected = state === 'on'; renderTalkBtn();
+    connected = state === 'on'; renderTalkBtn(); renderCall();
     if (mode === 'duo') { $('youSt').textContent = state === 'on' ? 'online' : 'offline'; $('youSt').classList.toggle('on', state === 'on'); }
   }
 
@@ -355,9 +363,55 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   const TALK_TIMEOUT = 6000;
   function myKey(){ return mode === 'group' ? G.id() : me; }
   function othersTalking(){ return mode === 'duo' ? D.talkers() : mode === 'group' ? G.talkers() : []; }
+  // Dauer-Mikro: einmal tippen = an, nochmal tippen = aus
+  let latched = false;
+  function setLatch(on){
+    latched = on;
+    const l = $('latchBtn');
+    l.classList.toggle('on', on);
+    l.textContent = on ? '🔴 Mikro ist AN – tippen für Aus' : '🎙️ Mikro dauerhaft an';
+    if (on) $('talk').innerHTML = '<span class="ico">🎙️</span>Mikro an<br><small>(tippen = aus)</small>';
+  }
+  // Anruf-Modus: Mikro offen, Ton an, keine Sperre – wie ein Telefonat
+  let callOn = false, callBeat = null;
+  const callers = new Map(); // Name -> zuletzt gesehen
+  function callMsg(on){ return { t: 'call', on, name: myName() }; }
+  function setCall(on){
+    if (on === callOn) return;
+    if (on && talking) stopTalk();
+    callOn = on;
+    if (track) track.enabled = on;
+    setRemoteMuted(false);
+    clearInterval(callBeat);
+    broadcast(callMsg(on));
+    if (on) callBeat = setInterval(() => { if (callOn) broadcast(callMsg(true)); }, 3000);
+    beep(on ? 660 : 440, 0.08); if (on) setTimeout(() => beep(880, 0.08), 110);
+    renderCall(); renderTalkBtn();
+    if (anyPaused()) playAll();
+  }
+  function onRemoteCall(d, name){
+    const was = callers.has(name);
+    if (d.on) callers.set(name, Date.now()); else callers.delete(name);
+    if (d.on && !was && !callOn) { beep(880, 0.1); setTimeout(() => beep(990, 0.1), 140); }
+    renderCall();
+  }
+  function renderCall(){
+    for (const [n, ts] of callers) if (Date.now() - ts > 8000) callers.delete(n);
+    const c = $('callBtn'), names = [...callers.keys()];
+    c.classList.toggle('on', callOn);
+    c.classList.toggle('ring', !callOn && names.length > 0);
+    c.disabled = !connected && !callOn;
+    if (callOn) c.textContent = names.length ? '📞 Im Anruf mit ' + names.join(', ') + ' – tippen = Auflegen' : '📞 Anruf an – warte auf andere … (tippen = Aus)';
+    else c.textContent = names.length ? '📞 ' + names.join(', ') + ' ruft an – tippen = Annehmen' : '📞 Anruf-Modus (wie Telefon)';
+  }
   function renderTalkBtn(){
     const b = $('talk'), others = othersTalking();
-    if (talking) return;
+    if (callOn) {
+      b.disabled = true; b.classList.remove('locked', 'active');
+      b.innerHTML = '<span class="ico">📞</span>Anruf<br>läuft';
+      $('latchBtn').disabled = true; return;
+    }
+    if (talking) { $('latchBtn').disabled = false; return; }
     if (others.length) {
       b.disabled = true; b.classList.add('locked');
       b.innerHTML = '<span class="ico">🔒</span>' + escapeHtml(others[0]) + '<br>spricht …';
@@ -365,6 +419,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       b.disabled = !connected; b.classList.remove('locked');
       b.innerHTML = '<span class="ico">🎙️</span>Halten &amp;<br>sprechen';
     }
+    $('latchBtn').disabled = b.disabled;
   }
   function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
   // true, wenn die andere Person den Vorrang hat
@@ -377,10 +432,10 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     }
     renderTalkBtn();
   }
-  setInterval(() => { if (running) { D.expire(); G.expire(); if (anyPaused()) playAll(); } }, 1000);
+  setInterval(() => { if (running) { D.expire(); G.expire(); if (callers.size) renderCall(); if (anyPaused()) playAll(); } }, 1000);
 
   function startTalk(){
-    if (talking || $('talk').disabled || !track) return;
+    if (talking || callOn || $('talk').disabled || !track) return;
     if (othersTalking().length) { beep(300, 0.12); return; }
     talking = true; myTalkTs = Date.now(); track.enabled = true; setRemoteMuted(true);
     $('talk').classList.add('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Ich höre<br>dich …';
@@ -390,7 +445,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   }
   function stopTalk(){
     if (!talking) return;
-    talking = false; clearInterval(heartbeat); if (track) track.enabled = false; setRemoteMuted(false);
+    talking = false; setLatch(false); clearInterval(heartbeat); if (track) track.enabled = callOn; setRemoteMuted(false);
     $('talk').classList.remove('active');
     $('mePerson').classList.remove('speaking'); if (mode === 'group') renderCrew();
     broadcast(talkMsg(false)); beep(440, 0.07);
@@ -423,7 +478,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     if (m === 'duo') D.start(); else G.start();
   }
   function stopAll(){
-    running = false; stopTalk();
+    stopTalk(); if (callOn) setCall(false); callers.clear(); running = false;
     if (mode === 'duo') D.stop(); else if (mode === 'group') G.stop();
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null; track = null;
@@ -484,6 +539,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       c.on('data', d => {
         if (!d) return;
         if (d.t === 'talk') { onRemoteTalk(d, PEOPLE[you()].name); talkingIn(d.on); }
+        if (d.t === 'call') onRemoteCall(d, PEOPLE[you()].name);
         if (d.t === 'hello') peerVersion(PEOPLE[you()].name, d.v);
         if (d.t === 'hello' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) { store.set('es-photo-' + you(), d.photo); paintHome(); }
       });
@@ -584,6 +640,8 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
           const was = x.talking; x.talking = !!d.on; if (d.on) x.seen = Date.now();
           renderCrew(); showIncoming(); renderTalkBtn();
           if (d.on && !was) { beep(880, 0.09); if (anyPaused()) playAll(); }
+        } else if (d.t === 'call') {
+          onRemoteCall(d, x.name);
         } else if (d.t === 'roster' && Array.isArray(d.ids)) {
           d.ids.forEach(id => { if (typeof id === 'string' && id !== myId && shouldDial(id)) link(id); });
         }
@@ -683,11 +741,21 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   $('unlockBtn').onclick = playAll;
   document.addEventListener('pointerdown', () => { if (running && anyPaused()) playAll(); }, true);
   const t = $('talk');
-  t.addEventListener('pointerdown', e => { e.preventDefault(); try { t.setPointerCapture(e.pointerId); } catch(_){} startTalk(); });
-  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => t.addEventListener(ev, stopTalk));
+  t.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (latched) { stopTalk(); return; }
+    try { t.setPointerCapture(e.pointerId); } catch(_){}
+    startTalk();
+  });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => t.addEventListener(ev, () => { if (!latched) stopTalk(); }));
+  $('latchBtn').addEventListener('click', () => {
+    if (talking) { stopTalk(); return; }
+    startTalk(); if (talking) setLatch(true);
+  });
+  $('callBtn').addEventListener('click', () => setCall(!callOn));
   t.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('keydown', e => { if (e.code === 'Space' && running && !e.repeat) { e.preventDefault(); startTalk(); } });
-  document.addEventListener('keyup', e => { if (e.code === 'Space') stopTalk(); });
+  document.addEventListener('keyup', e => { if (e.code === 'Space' && !latched) stopTalk(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { if (running) { keepAwake(); (mode === 'duo' ? D : G).wake(); } }
     else stopTalk();
