@@ -97,6 +97,10 @@ input.code{text-transform:uppercase;letter-spacing:3px}
 .latch{margin:0 auto 14px;max-width:300px;font-weight:700;border-radius:999px}
 .latch.on{border:0;color:#fff;background:linear-gradient(90deg,var(--pink),#ff7a59);box-shadow:0 0 26px rgba(255,63,164,.6);animation:pulse 1.4s ease-in-out infinite}
 .latch:disabled{opacity:.4}
+.trust{margin:10px auto;max-width:340px;padding:14px;border-radius:18px;background:rgba(139,92,255,.14);border:1px solid var(--violet);text-align:center;font-weight:700}
+.trust.warn{background:rgba(255,77,109,.15);border-color:#ff4d6d}
+.trust .row{display:flex;gap:8px;margin-top:12px} .trust .row button{padding:12px 8px;font-size:15px}
+.trust small{display:block;font-weight:400;color:var(--muted);margin-top:6px}
 .call.on{border:0;color:#fff;background:linear-gradient(90deg,#16c784,#0fa3b1);box-shadow:0 0 26px rgba(22,199,132,.6);animation:pulse 1.4s ease-in-out infinite}
 .call.ring{border-color:#16c784;color:#7dffc4;animation:pulse .9s ease-in-out infinite}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
@@ -148,6 +152,19 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     <button id="codeBack">Zurück</button>
   </section>
 
+  <!-- Geheimer PIN -->
+  <section id="pinScreen" class="hidden">
+    <div class="card center">
+      <p style="margin:0 0 6px;font-size:22px">🔑</p>
+      <p style="margin:0 0 4px;font-weight:700">Euer geheimer PIN</p>
+      <p class="small" style="margin:0 0 10px">Eyad und Shatha geben denselben PIN ein.<br>Mindestens 4 Zahlen.</p>
+      <input id="pinIn" class="code" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="PIN">
+      <button class="glow" id="pinOk" style="margin-top:10px">Weiter</button>
+      <div class="err" id="pinErr"></div>
+    </div>
+    <button id="pinBack">Zurück</button>
+  </section>
+
   <!-- Start: Shatha oder Gruppe -->
   <section id="homeScreen" class="hidden">
     <div class="card">
@@ -162,7 +179,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     <button class="glow2 big" id="groupBtn" style="margin-top:10px">👥 Gruppe</button>
     <div class="err" id="homeErr"></div>
     <div class="row" id="shareRow"><button id="shareBtn">Link an Shatha senden</button></div>
-    <div class="row"><button id="resetBtn">Neu einrichten</button></div>
+    <div class="row"><button id="pinChange">🔑 PIN ändern</button><button id="resetBtn">Neu einrichten</button></div>
   </section>
 
   <!-- Gruppe einrichten -->
@@ -205,6 +222,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       <div class="crew" id="crew"></div>
     </div>
     <div id="incoming"></div>
+    <div id="trustBox" class="trust hidden"></div>
     <button class="glow hidden" id="unlockBtn" style="margin-top:8px">🔊 Tippe hier, um den Ton einzuschalten</button>
     <div id="talkWrap"><button id="talk" disabled><span class="ico">🎙️</span>Halten &amp;<br>sprechen</button></div>
     <button id="latchBtn" class="latch" disabled>🎙️ Mikro dauerhaft an</button>
@@ -221,7 +239,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const APP_VERSION = 7;
+  const APP_VERSION = 8;
   const PEOPLE = { eyad: { name: 'Eyad', idx: 1, other: 'shatha' }, shatha: { name: 'Shatha', idx: 2, other: 'eyad' } };
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const PREFIX = 'es-funk-v1-';
@@ -237,7 +255,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   let stream = null, track = null, wakeLock = null, talking = false, running = false;
 
   // ---------- Allgemein ----------
-  const screens = ['whoScreen','nameScreen','codeScreen','homeScreen','groupScreen','radioScreen'];
+  const screens = ['whoScreen','nameScreen','codeScreen','pinScreen','homeScreen','groupScreen','radioScreen'];
   function show(id){ screens.forEach(s => $(s).classList.toggle('hidden', s !== id)); }
   const isPair = () => me === 'eyad' || me === 'shatha';
   function you(){ return PEOPLE[me].other; }
@@ -331,13 +349,24 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
     remotes().forEach(a => {
       if (!a.srcObject) return;
-      a.muted = talking; a.volume = 1;
+      a.muted = talking || duoLocked(); a.volume = 1;
       const p = a.play();
       if (p && p.then) p.then(() => { if (remotes().every(x => !x.srcObject || !x.paused)) $('unlockBtn').classList.add('hidden'); })
                        .catch(() => $('unlockBtn').classList.remove('hidden'));
     });
   }
-  function setRemoteMuted(m){ remotes().forEach(a => { a.muted = m; }); }
+  function setRemoteMuted(m){ remotes().forEach(a => { a.muted = m || duoLocked(); }); }
+  // Zu zweit: Ton und Mikro erst, wenn das Handy des Partners geprüft ist
+  function duoLocked(){ return mode === 'duo' && !D.ok(); }
+  // Geheimer PIN: Eyad und Shatha haben denselben PIN. Er wird nie verschickt, nur ein Prüf-Wert.
+  function rnd(){ const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  async function proof(role, nonce){
+    const txt = 'es|' + room + '|' + role + '|' + nonce + '|' + (store.get('es-pin') || '');
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  function showTrust(html){ const box = $('trustBox'); box.className = 'trust warn'; box.innerHTML = html; box.classList.remove('hidden'); }
+  function hideTrust(){ $('trustBox').classList.add('hidden'); $('trustBox').innerHTML = ''; }
   // iOS hält Ton manchmal still an (z. B. wenn das Mikrofon an/aus geht): sofort wieder starten
   function guardAudio(a){
     if (a._guarded) return; a._guarded = true;
@@ -353,7 +382,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     $('dot').className = 'dot' + (state === 'on' ? ' on' : state === 'off' ? ' off' : '');
     $('statusText').textContent = text;
     connected = state === 'on'; renderTalkBtn(); renderCall();
-    if (mode === 'duo') { $('youSt').textContent = state === 'on' ? 'online' : 'offline'; $('youSt').classList.toggle('on', state === 'on'); }
+    if (mode === 'duo') { $('youSt').textContent = state === 'on' ? 'online ✅' : 'offline'; $('youSt').classList.toggle('on', state === 'on'); }
   }
 
   // ---------- Mikrofon-Sperre: nur eine Person spricht ----------
@@ -400,12 +429,18 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     const c = $('callBtn'), names = [...callers.keys()];
     c.classList.toggle('on', callOn);
     c.classList.toggle('ring', !callOn && names.length > 0);
-    c.disabled = !connected && !callOn;
+    c.disabled = (!connected && !callOn) || duoLocked();
     if (callOn) c.textContent = names.length ? '📞 Im Anruf mit ' + names.join(', ') + ' – tippen = Auflegen' : '📞 Anruf an – warte auf andere … (tippen = Aus)';
     else c.textContent = names.length ? '📞 ' + names.join(', ') + ' ruft an – tippen = Annehmen' : '📞 Anruf-Modus (wie Telefon)';
   }
   function renderTalkBtn(){
     const b = $('talk'), others = othersTalking();
+    if (duoLocked()) {
+      b.disabled = true; b.classList.remove('active');
+      b.innerHTML = '<span class="ico">🔐</span>Prüfe<br>Handy …';
+      remotes().forEach(a => { a.muted = true; });
+      $('latchBtn').disabled = true; return;
+    }
     if (callOn) {
       b.disabled = true; b.classList.remove('locked', 'active');
       b.innerHTML = '<span class="ico">📞</span>Anruf<br>läuft';
@@ -491,6 +526,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   // ================= Zu zweit (Eyad <-> Shatha) =================
   const D = (() => {
     let peer = null, call = null, conn = null, timer = null;
+    let ok = false, pending = null, pinBad = false;
     const peerId = who => PREFIX + room + '-' + PEOPLE[who].idx;
     const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(() => { if (running && mode === 'duo') fn(); }, ms); };
 
@@ -505,14 +541,56 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
         else console.warn(err);
       });
       p.on('disconnected', () => { if (p === peer && running) { try { p.reconnect(); } catch(e){ later(restart, 3000); } } });
-      p.on('call', c => { const old = call; call = c; c.answer(stream); wireCall(c); if (old) { try { old.close(); } catch(e){} } });
-      p.on('connection', c => { const old = conn; conn = c; wireConn(c); if (old) { try { old.close(); } catch(e){} } });
+      // Anruf erst annehmen, wenn das Handy geprüft ist
+      p.on('call', c => {
+        if (ok && conn && conn.open && conn.peer === c.peer) answer(c);
+        else { if (pending && pending !== c) { try { pending.close(); } catch(e){} } pending = c; }
+      });
+      p.on('connection', c => wireConn(c));
+    }
+    function answer(c){ const old = call; call = c; pending = null; c.answer(stream); wireCall(c); if (old && old !== c) { try { old.close(); } catch(e){} } }
+    function nm(){ return PEOPLE[you()].name; }
+    // Ablauf: Hallo (+ Zufallszahl) -> Shatha schickt Prüf-Wert -> Eyad prüft und antwortet mit seinem Prüf-Wert
+    async function onHello(c, d){
+      if (typeof d.n !== 'string') { setStatus('off', nm() + ' hat eine alte Version. ' + nm() + ' muss die App neu laden.'); return; }
+      c._their = d.n;
+      if (me === 'shatha') c.send({ t: 'proof', p: await proof('shatha', d.n) });
+      else if (c._early) onProof(c, c._early);
+    }
+    async function onProof(c, d){
+      if (me === 'eyad' && !c._their) { c._early = d; return; }
+      const good = typeof d.p === 'string' && d.p === await proof(you(), c._n);
+      if (!good) { try { c.send({ t: 'nope' }); } catch(e){} reject(c); return; }
+      if (me === 'eyad') c.send({ t: 'proof', p: await proof('eyad', c._their) });
+      accept(c);
+    }
+    function wrongPin(){
+      pinBad = true; closeLinks();
+      setStatus('off', 'PIN passt nicht ⛔');
+      showTrust('⛔ Dein PIN passt nicht zu ' + escapeHtml(nm()) + '.<div class="row"><button id="pinFix">🔑 PIN neu eingeben</button></div>');
+      $('pinFix').onclick = () => { store.del('es-pin'); stopAll(); show('pinScreen'); };
+    }
+    function accept(c){
+      if (conn && conn !== c) { try { conn.close(); } catch(e){} }
+      conn = c; ok = true; pinBad = false; hideTrust();
+      try { c.send({ t: 'photo', photo: myPhoto() }); } catch(e){}
+      if (pending && pending.peer === c.peer) answer(pending);
+      if (call && call.open) setStatus('on', 'Verbunden mit ' + nm() + ' ✅');
+      renderTalkBtn(); renderCall(); playAll();
+    }
+    function reject(c){
+      setTimeout(() => { try { c.close(); } catch(e){} }, 300);
+      if (pending && pending.peer === c.peer) { try { pending.close(); } catch(e){} pending = null; }
+      if (me === 'shatha') { try { call && call.close(); } catch(e){} call = null; }
+      showTrust('⛔ Fremdes Handy blockiert (falscher PIN).<small>Es kann dich nicht hören.</small>');
+      setStatus('off', 'Fremdes Handy blockiert ⛔');
     }
     function restart(){ closeLinks(); if (peer) { try { peer.destroy(); } catch(e){} } open(); }
     function dial(){
-      if (!running || mode !== 'duo' || !peer || peer.destroyed || me !== 'shatha') return;
+      if (!running || mode !== 'duo' || !peer || peer.destroyed || me !== 'shatha' || pinBad) return;
       if (call && call.open) return;
       const oc = call, on = conn;
+      ok = false;
       conn = peer.connect(peerId(you()), { reliable: true }); wireConn(conn);
       call = peer.call(peerId(you()), stream); wireCall(call);
       try { oc && oc.close(); } catch(e){} try { on && on.close(); } catch(e){}
@@ -522,7 +600,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       c.on('stream', remote => {
         const a = $('remote'); guardAudio(a); watchStream(remote);
         if (a.srcObject !== remote) a.srcObject = remote;
-        playAll(); setStatus('on', 'Verbunden mit ' + PEOPLE[you()].name);
+        playAll(); if (ok) setStatus('on', 'Verbunden mit ' + nm() + ' ✅'); else setStatus('wait', 'Prüfe Handy von ' + nm() + ' …');
       });
       c.on('close', () => lost(c)); c.on('error', () => lost(c));
       // Kurze Netz-Wackler ("disconnected") erholen sich oft von allein: 8 s warten statt sofort neu verbinden
@@ -535,15 +613,19 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       });
     }
     function wireConn(c){
-      c.on('open', () => c.send({ t: 'hello', v: APP_VERSION, name: myName(), photo: myPhoto() }));
+      c._n = rnd();
+      c.on('open', () => c.send({ t: 'hello', v: APP_VERSION, name: myName(), n: c._n }));
       c.on('data', d => {
         if (!d) return;
-        if (d.t === 'talk') { onRemoteTalk(d, PEOPLE[you()].name); talkingIn(d.on); }
-        if (d.t === 'call') onRemoteCall(d, PEOPLE[you()].name);
-        if (d.t === 'hello') peerVersion(PEOPLE[you()].name, d.v);
-        if (d.t === 'hello' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) { store.set('es-photo-' + you(), d.photo); paintHome(); }
+        if (d.t === 'hello') { peerVersion(nm(), d.v); onHello(c, d); return; }
+        if (d.t === 'proof') { onProof(c, d); return; }
+        if (d.t === 'nope') { if (me === 'shatha') wrongPin(); return; }
+        if (c !== conn || !ok) return;   // ungeprüft: alles ignorieren
+        if (d.t === 'talk') { onRemoteTalk(d, nm()); talkingIn(d.on); }
+        if (d.t === 'call') onRemoteCall(d, nm());
+        if (d.t === 'photo' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) { store.set('es-photo-' + you(), d.photo); paintHome(); }
       });
-      c.on('close', () => { if (conn === c) conn = null; });
+      c.on('close', () => { if (conn === c) { conn = null; ok = false; talkingIn(false); renderTalkBtn(); renderCall(); } });
     }
     let pTalking = false, pSeen = 0;
     function talkingIn(on){
@@ -555,7 +637,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     }
     function lost(c){
       if (c !== call) return;
-      call = null; talkingIn(false); if (talking) stopTalk();
+      call = null; talkingIn(false); if (talking) stopTalk(); if (callOn) setCall(false);
       if (!running) return;
       setStatus('wait', 'Verbindung weg. Warte auf ' + PEOPLE[you()].name + ' …');
       if (me === 'shatha') later(dial, 2000);
@@ -563,8 +645,9 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     function closeLinks(){ try { call && call.close(); } catch(e){} try { conn && conn.close(); } catch(e){} call = null; conn = null; }
     return {
       start(){ paintHome(); open(); },
-      stop(){ clearTimeout(timer); talkingIn(false); closeLinks(); if (peer) { try { peer.destroy(); } catch(e){} peer = null; } $('remote').srcObject = null; },
-      send(m){ try { if (conn && conn.open) conn.send(m); } catch(e){} },
+      stop(){ clearTimeout(timer); talkingIn(false); closeLinks(); ok = false; pinBad = false; hideTrust(); try { pending && pending.close(); } catch(e){} pending = null; if (peer) { try { peer.destroy(); } catch(e){} peer = null; } $('remote').srcObject = null; },
+      send(m){ try { if (ok && conn && conn.open) conn.send(m); } catch(e){} },
+      ok(){ return ok; },
       talkers(){ return pTalking ? [PEOPLE[you()].name] : []; },
       expire(){ if (pTalking && Date.now() - pSeen > TALK_TIMEOUT) talkingIn(false); },
       wake(){ if (!peer || peer.destroyed || peer.disconnected) restart(); else if (me === 'shatha' && !(call && call.open)) dial(); }
@@ -782,8 +865,18 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   $('meAvaHome').onclick = pickPhoto; $('meAvaGroup').onclick = pickPhoto;
   $('duoBtn').onclick = () => {
     if (!room) { if (me === 'eyad') { room = newCode(); store.set('es-room', room); } else return show('codeScreen'); }
+    if (!store.get('es-pin')) return show('pinScreen');
     startMode('duo', $('homeErr'));
   };
+  $('pinOk').onclick = () => {
+    const v = $('pinIn').value.replace(/\D/g, '');
+    if (v.length < 4) { $('pinErr').textContent = 'Mindestens 4 Zahlen.'; return; }
+    store.set('es-pin', v); $('pinIn').value = ''; $('pinErr').textContent = '';
+    show('homeScreen'); startMode('duo', $('homeErr'));
+  };
+  $('pinIn').oninput = () => { $('pinErr').textContent = ''; };
+  $('pinBack').onclick = route;
+  $('pinChange').onclick = () => { $('pinIn').value = ''; show('pinScreen'); };
   $('groupBtn').onclick = openGroupScreen;
   $('gHomeBtn').onclick = route;
   $('gNewBtn').onclick = () => { gcode = newCode(); store.set('es-group', gcode); openGroupScreen(); };
@@ -801,7 +894,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   $('shareBtn2').onclick = () => mode === 'group' ? shareUrl(groupLink(), 'Komm in unsere Funk-Gruppe 👥 Öffne den Link in Safari:') : shareUrl(duoLink(), 'Unser Walkie-Talkie ♥ Öffne den Link in Safari:');
   $('resetBtn').onclick = () => {
     if (!confirm('Wirklich neu einrichten?')) return;
-    ['es-me','es-room','es-group','es-name'].forEach(store.del); me = null; room = null; gcode = null;
+    ['es-me','es-room','es-group','es-name','es-pin'].forEach(store.del); me = null; room = null; gcode = null;
     history.replaceState(null, '', location.pathname); route();
   };
 
