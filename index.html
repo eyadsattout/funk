@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Eyad & Shatha</title>
 <meta name="description" content="Unser Walkie-Talkie: gedrückt halten und sprechen. Zu zweit oder in der Gruppe.">
@@ -104,6 +105,8 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
 <main>
   <div class="brand">Eyad <span class="amp">&amp;</span> Shatha</div>
   <p class="sub" id="tagline">Unser eigenes Walkie-Talkie</p>
+  <button class="glow2 hidden" id="updateBtn" style="margin-bottom:10px">✨ Neue Version da – hier tippen</button>
+  <div class="card hidden" id="oldWarn" style="border-color:var(--warn);color:var(--warn);text-align:center;font-weight:700;font-size:15px"></div>
 
   <!-- Wer bist du? -->
   <section id="whoScreen" class="hidden">
@@ -199,7 +202,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     <button class="glow hidden" id="unlockBtn" style="margin-top:8px">🔊 Tippe hier, um den Ton einzuschalten</button>
     <div id="talkWrap"><button id="talk" disabled><span class="ico">🎙️</span>Halten &amp;<br>sprechen</button></div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinde …</span></div>
-    <p class="small center" style="margin:6px 0 12px">Bildschirm bleibt an, solange die App offen ist.</p>
+    <p class="small center" style="margin:6px 0 12px">Bildschirm bleibt an, solange die App offen ist. · <span class="verTxt"></span></p>
     <footer><button id="shareBtn2">Link senden</button><button id="stopBtn">Beenden</button></footer>
   </section>
   <input type="file" id="photoIn" accept="image/*" class="hidden">
@@ -210,6 +213,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+  const APP_VERSION = 6;
   const PEOPLE = { eyad: { name: 'Eyad', idx: 1, other: 'shatha' }, shatha: { name: 'Shatha', idx: 2, other: 'eyad' } };
   const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const PREFIX = 'es-funk-v1-';
@@ -294,7 +298,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h);
       const data = c.toDataURL('image/jpeg', 0.8);
       store.set('es-photo-' + me, data); URL.revokeObjectURL(url); paintHome();
-      broadcast({ t: 'hello', name: myName(), photo: data });
+      broadcast({ t: 'hello', v: APP_VERSION, name: myName(), photo: data });
       if (mode === 'group') renderCrew();
     };
     img.src = url; e.target.value = '';
@@ -424,6 +428,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null; track = null;
     try { wakeLock && wakeLock.release(); } catch(e){}
+    oldPeers.clear(); $('oldWarn').classList.add('hidden');
     const was = mode; mode = null;
     if (was === 'group' || me === 'guest') openGroupScreen(); else route();
   }
@@ -475,10 +480,11 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       });
     }
     function wireConn(c){
-      c.on('open', () => c.send({ t: 'hello', name: myName(), photo: myPhoto() }));
+      c.on('open', () => c.send({ t: 'hello', v: APP_VERSION, name: myName(), photo: myPhoto() }));
       c.on('data', d => {
         if (!d) return;
         if (d.t === 'talk') { onRemoteTalk(d, PEOPLE[you()].name); talkingIn(d.on); }
+        if (d.t === 'hello') peerVersion(PEOPLE[you()].name, d.v);
         if (d.t === 'hello' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) { store.set('es-photo-' + you(), d.photo); paintHome(); }
       });
       c.on('close', () => { if (conn === c) conn = null; });
@@ -564,12 +570,13 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     function shouldDial(id){ return id === hubId() || (!isHub && id !== hubId() && myId < id); }
 
     function wireConn(c){
-      c.on('open', () => { c.send({ t: 'hello', name: myName(), photo: myPhoto() }); if (isHub) sendRoster(); updateStatus(); });
+      c.on('open', () => { c.send({ t: 'hello', v: APP_VERSION, name: myName(), photo: myPhoto() }); if (isHub) sendRoster(); updateStatus(); });
       c.on('data', d => {
         if (!d) return;
         const x = m(c.peer);
         if (d.t === 'hello') {
           x.name = (typeof d.name === 'string' && d.name.trim()) ? d.name.trim().slice(0, 16) : 'Gast';
+          peerVersion(x.name, d.v);
           if (typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) x.photo = d.photo;
           renderCrew(); updateStatus();
         } else if (d.t === 'talk') {
@@ -594,6 +601,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     }
     function drop(id, c){
       const x = members.get(id); if (!x || x.conn !== c) return;
+      if (oldPeers.delete(x.name) && !oldPeers.size) $('oldWarn').classList.add('hidden');
       try { x.call && x.call.close(); } catch(e){}
       if (x.audio) { x.audio.srcObject = null; x.audio.remove(); }
       members.delete(id); renderCrew(); showIncoming(); updateStatus(); renderTalkBtn();
@@ -649,6 +657,27 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     add(myName(), myPhoto(), talking, 'du', true);
     G.list().forEach(x => add(x.name, x.photo, x.talking, 'online', true));
   }
+
+  // ---------- Version ----------
+  document.querySelectorAll('.verTxt').forEach(e => { e.textContent = 'Version ' + APP_VERSION; });
+  const oldPeers = new Set();
+  // Gegenüber meldet seine Version im "hello". Fehlt sie oder ist sie älter: Hinweis zeigen.
+  function peerVersion(name, v){
+    if (typeof v === 'number' && v >= APP_VERSION) oldPeers.delete(name); else oldPeers.add(name);
+    const el = $('oldWarn');
+    if (oldPeers.size) { el.textContent = '⚠️ ' + [...oldPeers].join(', ') + ' hat eine alte Version. Bitte App ganz schließen und neu öffnen.'; el.classList.remove('hidden'); }
+    else el.classList.add('hidden');
+  }
+  async function checkUpdate(){
+    try {
+      const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+      const m = (await r.text()).match(/APP_VERSION = (\d+)/);
+      if (m && +m[1] > APP_VERSION) $('updateBtn').classList.remove('hidden');
+    } catch(e){}
+  }
+  $('updateBtn').onclick = () => { location.replace(location.pathname + '?v=' + Date.now()); };
+  checkUpdate(); setInterval(checkUpdate, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
   // ---------- Bedienung ----------
   $('unlockBtn').onclick = playAll;
