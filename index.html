@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Eyad & Shatha</title>
+<meta name="description" content="Unser Walkie-Talkie: gedrückt halten und sprechen.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Eyad & Shatha">
+<meta name="theme-color" content="#0b0614">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0b0614;--bg2:#160a2a;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.12);
+  --text:#f6f0ff;--muted:#b9a9d6;--pink:#ff3fa4;--violet:#8b5cff;--cyan:#38e1ff;--ok:#3df5a6;--warn:#ffc04d;--bad:#ff5d6c;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{
+  color:var(--text);font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,sans-serif;
+  background:
+    radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent 51%),
+    radial-gradient(1px 1px at 72% 12%,#fff6 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 85% 40%,#fff9 50%,transparent 51%),
+    radial-gradient(1px 1px at 30% 62%,#fff5 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 55% 85%,#fff7 50%,transparent 51%),
+    radial-gradient(1px 1px at 8% 90%,#fff6 50%,transparent 51%),
+    radial-gradient(120% 70% at 50% -10%,#3a1470 0%,transparent 60%),
+    radial-gradient(90% 60% at 50% 115%,#5a0f45 0%,transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  -webkit-user-select:none;user-select:none;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh
+}
+main{flex:1;display:flex;flex-direction:column;max-width:460px;width:100%;margin:0 auto;padding:18px 0 14px}
+.hidden{display:none!important}
+.brand{text-align:center;margin:6px 0 2px;font-size:30px;font-weight:800;letter-spacing:.5px;
+  background:linear-gradient(90deg,var(--cyan),var(--violet) 45%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 14px rgba(139,92,255,.55))}
+.brand .amp{color:var(--pink);-webkit-text-fill-color:var(--pink)}
+.sub{text-align:center;color:var(--muted);margin:0 0 18px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:10px 0;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+button{font:inherit;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:rgba(255,255,255,.07);color:var(--text);width:100%;cursor:pointer}
+button.glow{border:0;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--violet),var(--pink));box-shadow:0 0 24px rgba(255,63,164,.45)}
+input{font:inherit;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--text);
+  text-transform:uppercase;letter-spacing:3px;text-align:center;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:10px;margin-top:10px}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin-top:6px;text-align:center}
+.small{font-size:14px;color:var(--muted)}
+
+.who{display:flex;gap:12px}
+.who button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 10px;font-weight:700;font-size:19px}
+
+.pair{display:flex;justify-content:center;align-items:center;gap:14px;margin:6px 0 4px}
+.heart{color:var(--pink);font-size:26px;filter:drop-shadow(0 0 10px var(--pink));animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(1)}45%{transform:scale(1.12)}}
+.person{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700;font-size:15px;transition:transform .2s}
+.ava{--c:var(--violet);width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;color:#fff;
+  background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--c) 70%,#fff),var(--c));background-size:cover;background-position:center;
+  box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c),0 0 22px var(--c);position:relative;transition:box-shadow .2s}
+.ava.eyad{--c:var(--cyan)} .ava.shatha{--c:var(--pink)}
+.ava.big{width:112px;height:112px;font-size:44px}
+.ava .cam{position:absolute;right:-4px;bottom:-4px;width:30px;height:30px;border-radius:50%;background:#000c;border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
+.person .st{font-size:12px;font-weight:600;color:var(--muted)}
+.person .st.on{color:var(--ok)}
+.person.speaking{transform:scale(1.12)}
+.person.speaking .ava{animation:ring 1s ease-out infinite}
+@keyframes ring{0%{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c),0 0 0 6px color-mix(in srgb,var(--c) 70%,transparent),0 0 22px var(--c)}
+  100%{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c),0 0 0 30px transparent,0 0 40px var(--c)}}
+
+#incoming{text-align:center;font-weight:800;font-size:22px;min-height:34px;margin-top:8px;color:var(--pink);text-shadow:0 0 14px var(--pink)}
+#talkWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:280px}
+#talk{width:min(68vw,270px);height:min(68vw,270px);border-radius:50%;border:0;font-size:20px;font-weight:800;line-height:1.3;color:#fff;
+  background:radial-gradient(circle at 35% 30%,#b18cff,var(--violet) 45%,#4b1fa8);
+  box-shadow:0 0 0 6px rgba(139,92,255,.25),0 0 0 14px rgba(139,92,255,.12),0 0 60px rgba(139,92,255,.7);
+  touch-action:none;transition:transform .1s,background .2s,box-shadow .2s}
+#talk.active{transform:scale(.95);background:radial-gradient(circle at 35% 30%,#ff9ad0,var(--pink) 45%,#a3125f);
+  box-shadow:0 0 0 8px rgba(255,63,164,.35),0 0 0 22px rgba(255,63,164,.14),0 0 90px rgba(255,63,164,.9)}
+#talk:disabled{filter:grayscale(.7) brightness(.6);box-shadow:none}
+#talk .ico{font-size:40px;display:block;margin-bottom:4px}
+
+.status{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.off{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Eyad <span class="amp">&amp;</span> Shatha</div>
+  <p class="sub" id="tagline">Unser eigenes Walkie-Talkie</p>
+
+  <!-- 1. Wer bist du? -->
+  <section id="whoScreen" class="hidden">
+    <div class="card">
+      <p style="text-align:center;margin:0 0 12px;font-weight:700">Wer bist du?</p>
+      <div class="who">
+        <button id="beEyad"><div class="ava eyad">E</div>Eyad</button>
+        <button id="beShatha"><div class="ava shatha">S</div>Shatha</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Shatha ohne Link -->
+  <section id="codeScreen" class="hidden">
+    <div class="card">
+      <p style="text-align:center;margin:0 0 10px">Öffne den Link von Eyad.<br><span class="small">Oder gib den Code ein:</span></p>
+      <input id="codeIn" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="CODE">
+      <button class="glow" id="joinBtn" style="margin-top:10px">Weiter</button>
+      <div class="err" id="codeErr"></div>
+    </div>
+    <button id="backWho">Zurück</button>
+  </section>
+
+  <!-- 3. Bereit -->
+  <section id="readyScreen" class="hidden">
+    <div class="card">
+      <div class="pair">
+        <div class="person"><div class="ava big" id="meAvaReady"><span class="cam">📷</span></div><span id="meNameReady"></span></div>
+        <div class="heart">♥</div>
+        <div class="person"><div class="ava big" id="youAvaReady"></div><span id="youNameReady"></span></div>
+      </div>
+      <p class="small" style="text-align:center;margin:12px 0 0">Tippe auf dein Bild, um ein Foto zu wählen.</p>
+    </div>
+    <button class="glow" id="startBtn">Funk starten</button>
+    <div class="err" id="startErr"></div>
+    <div class="row" id="shareRow"><button id="shareBtn">Link an Shatha senden</button></div>
+    <div class="row"><button id="resetBtn">Neu einrichten</button></div>
+    <input type="file" id="photoIn" accept="image/*" class="hidden">
+  </section>
+
+  <!-- 4. Funk -->
+  <section id="radioScreen" class="hidden" style="flex:1;display:flex;flex-direction:column">
+    <div class="pair" style="margin-top:4px">
+      <div class="person" id="mePerson"><div class="ava" id="meAva"></div><span id="meName"></span><span class="st on">du</span></div>
+      <div class="heart">♥</div>
+      <div class="person" id="youPerson"><div class="ava" id="youAva"></div><span id="youName"></span><span class="st" id="youSt">offline</span></div>
+    </div>
+    <div id="incoming"></div>
+    <div id="talkWrap"><button id="talk" disabled><span class="ico">🎙️</span>Halten &amp;<br>sprechen</button></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinde …</span></div>
+    <p class="small" style="text-align:center;margin:6px 0 12px">Bildschirm bleibt an, solange die App offen ist.</p>
+    <footer><button id="shareBtn2">Link senden</button><button id="stopBtn">Beenden</button></footer>
+  </section>
+</main>
+<audio id="remote" autoplay playsinline></audio>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const PEOPLE = { eyad: { name: 'Eyad', idx: 1, other: 'shatha' }, shatha: { name: 'Shatha', idx: 2, other: 'eyad' } };
+  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const PREFIX = 'es-funk-v1-';
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+    del(k){ try { localStorage.removeItem(k); } catch(e){} }
+  };
+
+  let me = store.get('es-me'), room = store.get('es-room');
+  let peer = null, stream = null, track = null, call = null, conn = null;
+  let retryTimer = null, wakeLock = null, talking = false, running = false;
+
+  // ---------- Anzeige ----------
+  const screens = ['whoScreen','codeScreen','readyScreen','radioScreen'];
+  function show(id){ screens.forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+  function you(){ return PEOPLE[me].other; }
+
+  function paintAva(el, who){
+    const photo = store.get('es-photo-' + who);
+    el.classList.remove('eyad','shatha'); el.classList.add(who);
+    el.style.backgroundImage = photo ? `url(${photo})` : '';
+    const cam = el.querySelector('.cam');
+    el.textContent = photo ? '' : PEOPLE[who].name[0];
+    if (cam) el.appendChild(cam);
+  }
+  function paintAll(){
+    if (!me) return;
+    paintAva($('meAvaReady'), me); paintAva($('youAvaReady'), you());
+    paintAva($('meAva'), me); paintAva($('youAva'), you());
+    $('meNameReady').textContent = $('meName').textContent = PEOPLE[me].name;
+    $('youNameReady').textContent = $('youName').textContent = PEOPLE[you()].name;
+    $('shareRow').classList.toggle('hidden', me !== 'eyad');
+    $('tagline').textContent = 'Hallo ' + PEOPLE[me].name + ' ♥';
+  }
+
+  function setStatus(state, text){
+    $('dot').className = 'dot' + (state === 'on' ? ' on' : state === 'off' ? ' off' : '');
+    $('statusText').textContent = text;
+    $('talk').disabled = state !== 'on';
+    $('youSt').textContent = state === 'on' ? 'online' : 'offline';
+    $('youSt').classList.toggle('on', state === 'on');
+  }
+
+  function route(){
+    if (!me) return show('whoScreen');
+    if (!room) {
+      if (me === 'eyad') { room = newCode(); store.set('es-room', room); }
+      else return show('codeScreen');
+    }
+    paintAll(); show('readyScreen');
+  }
+
+  // ---------- Kanal ----------
+  function newCode(){
+    const a = new Uint32Array(10); crypto.getRandomValues(a);
+    return Array.from(a, n => ALPHA[n % ALPHA.length]).join('');
+  }
+  function clean(c){ return (c||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+  function link(){ return location.origin + location.pathname + '#k=' + room + '&w=shatha'; }
+
+  async function share(){
+    const url = link();
+    if (navigator.share) { try { await navigator.share({ title: 'Eyad & Shatha', text: 'Unser Walkie-Talkie ♥ Öffne den Link in Safari:', url }); return; } catch(e){ if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); alert('Link kopiert ♥\n' + url); } catch(e){ prompt('Link kopieren:', url); }
+  }
+
+  // ---------- Foto ----------
+  function pickPhoto(){ $('photoIn').click(); }
+  $('photoIn').onchange = e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
+      const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k;
+      c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h);
+      const data = c.toDataURL('image/jpeg', 0.8);
+      store.set('es-photo-' + me, data); URL.revokeObjectURL(url); paintAll();
+      send({ t: 'hello', photo: data });
+    };
+    img.src = url; e.target.value = '';
+  };
+
+  // ---------- Verbindung ----------
+  const peerId = who => PREFIX + room + '-' + PEOPLE[who].idx;
+
+  function openPeer(){
+    const p = new Peer(peerId(me), { debug: 1 });
+    peer = p;
+    p.on('open', () => { setStatus('wait', 'Warte auf ' + PEOPLE[you()].name + ' …'); if (me === 'shatha') dial(); });
+    p.on('error', err => {
+      if (p !== peer) return;
+      if (err.type === 'unavailable-id') {
+        setStatus('off', PEOPLE[me].name + ' ist schon auf einem anderen Gerät online. Neuer Versuch …');
+        p.destroy(); retryLater(openPeer, 5000);
+      } else if (err.type === 'peer-unavailable') {
+        setStatus('wait', 'Warte auf ' + PEOPLE[you()].name + ' …'); retryLater(dial, 3000);
+      } else if (['network','server-error','socket-error','socket-closed','disconnected'].includes(err.type)) {
+        setStatus('off', 'Kein Internet. Neuer Versuch …'); retryLater(restartPeer, 4000);
+      } else console.warn(err);
+    });
+    p.on('disconnected', () => { if (p === peer && running) { try { p.reconnect(); } catch(e){ retryLater(restartPeer, 3000); } } });
+    p.on('call', c => { if (call && call.open) { c.close(); return; } call = c; c.answer(stream); wireCall(c); });
+    p.on('connection', c => { if (conn && conn.open) { c.close(); return; } conn = c; wireConn(c); });
+  }
+  function restartPeer(){
+    if (!running) return;
+    closeLinks(); if (peer) { try { peer.destroy(); } catch(e){} }
+    openPeer();
+  }
+  function retryLater(fn, ms){ clearTimeout(retryTimer); retryTimer = setTimeout(() => { if (running) fn(); }, ms); }
+
+  function dial(){
+    if (!running || !peer || peer.destroyed || me !== 'shatha') return;
+    if (call && call.open) return;
+    conn = peer.connect(peerId(you()), { reliable: true }); wireConn(conn);
+    call = peer.call(peerId(you()), stream); wireCall(call);
+    retryLater(() => { if (!(call && call.open)) dial(); }, 6000);
+  }
+
+  function wireCall(c){
+    c.on('stream', remote => {
+      const a = $('remote'); a.srcObject = remote; a.play().catch(() => {});
+      setStatus('on', 'Verbunden mit ' + PEOPLE[you()].name);
+    });
+    c.on('close', () => lost(c)); c.on('error', () => lost(c));
+    const pc = c.peerConnection;
+    if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+      if (['failed','disconnected','closed'].includes(pc.iceConnectionState)) lost(c);
+    });
+  }
+  function wireConn(c){
+    c.on('open', () => send({ t: 'hello', photo: store.get('es-photo-' + me) }));
+    c.on('data', d => {
+      if (!d) return;
+      if (d.t === 'talk') partnerTalking(d.on);
+      if (d.t === 'hello' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) {
+        store.set('es-photo-' + you(), d.photo); paintAll();
+      }
+    });
+    c.on('close', () => { if (conn === c) conn = null; });
+  }
+  function lost(c){
+    if (c !== call) return;
+    call = null; partnerTalking(false);
+    if (talking) stopTalk();
+    if (!running) return;
+    setStatus('wait', 'Verbindung weg. Warte auf ' + PEOPLE[you()].name + ' …');
+    if (me === 'shatha') retryLater(dial, 2000);
+  }
+  function closeLinks(){
+    try { call && call.close(); } catch(e){} try { conn && conn.close(); } catch(e){}
+    call = null; conn = null;
+  }
+
+  // ---------- Sprechen ----------
+  let actx = null;
+  function beep(freq, dur){
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.08, actx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + (dur || 0.08));
+      o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (dur || 0.08) + 0.02);
+    } catch(e){}
+  }
+  function partnerTalking(on){
+    $('youPerson').classList.toggle('speaking', !!on);
+    $('incoming').textContent = on ? PEOPLE[you()].name + ' spricht …' : '';
+    if (on) beep(880, 0.09);
+  }
+  function startTalk(){
+    if (talking || $('talk').disabled) return;
+    talking = true; track.enabled = true; $('remote').muted = true;
+    $('talk').classList.add('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Ich höre<br>dich …';
+    $('mePerson').classList.add('speaking');
+    send({ t: 'talk', on: true }); beep(660, 0.07);
+  }
+  function stopTalk(){
+    if (!talking) return;
+    talking = false; if (track) track.enabled = false; $('remote').muted = false;
+    $('talk').classList.remove('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Halten &amp;<br>sprechen';
+    $('mePerson').classList.remove('speaking');
+    send({ t: 'talk', on: false }); beep(440, 0.07);
+  }
+  function send(m){ try { if (conn && conn.open) conn.send(m); } catch(e){} }
+
+  async function keepAwake(){
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch(e){}
+  }
+
+  async function start(){
+    $('startErr').textContent = '';
+    if (!window.Peer) { $('startErr').textContent = 'Kein Internet oder Programm-Teil fehlt. Bitte neu laden.'; return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch(e){
+      $('startErr').textContent = 'Kein Mikrofon. Bitte das Mikrofon für Safari erlauben.'; return;
+    }
+    track = stream.getAudioTracks()[0]; track.enabled = false;
+    beep(523, 0.06); setTimeout(() => beep(784, 0.1), 90);
+    $('remote').play().catch(() => {});
+    running = true; paintAll(); show('radioScreen'); setStatus('wait', 'Verbinde …');
+    keepAwake(); openPeer();
+  }
+  function stop(){
+    running = false; clearTimeout(retryTimer);
+    stopTalk(); closeLinks(); partnerTalking(false);
+    if (peer) { try { peer.destroy(); } catch(e){} peer = null; }
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; track = null;
+    try { wakeLock && wakeLock.release(); } catch(e){}
+    route();
+  }
+
+  // ---------- Bedienung ----------
+  const t = $('talk');
+  t.addEventListener('pointerdown', e => { e.preventDefault(); try { t.setPointerCapture(e.pointerId); } catch(_){} startTalk(); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => t.addEventListener(ev, stopTalk));
+  t.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('keydown', e => { if (e.code === 'Space' && running && !e.repeat) { e.preventDefault(); startTalk(); } });
+  document.addEventListener('keyup', e => { if (e.code === 'Space') stopTalk(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (running) { keepAwake(); if (!peer || peer.destroyed || peer.disconnected) restartPeer(); else if (me === 'shatha' && !(call && call.open)) dial(); }
+    } else stopTalk();
+  });
+
+  $('beEyad').onclick = () => { me = 'eyad'; store.set('es-me', me); route(); };
+  $('beShatha').onclick = () => { me = 'shatha'; store.set('es-me', me); route(); };
+  $('backWho').onclick = () => { me = null; store.del('es-me'); route(); };
+  $('joinBtn').onclick = () => {
+    const c = clean($('codeIn').value);
+    if (c.length < 6) { $('codeErr').textContent = 'Code zu kurz.'; return; }
+    room = c; store.set('es-room', room); route();
+  };
+  $('codeIn').oninput = () => { $('codeErr').textContent = ''; };
+  $('meAvaReady').onclick = pickPhoto;
+  $('startBtn').onclick = start;
+  $('stopBtn').onclick = stop;
+  $('shareBtn').onclick = share; $('shareBtn2').onclick = share;
+  $('resetBtn').onclick = () => {
+    if (!confirm('Wirklich neu einrichten? Der Kanal wird gelöscht.')) return;
+    ['es-me','es-room'].forEach(store.del); me = null; room = null;
+    history.replaceState(null, '', location.pathname); route();
+  };
+
+  // ---------- Start ----------
+  const h = new URLSearchParams(location.hash.slice(1));
+  const linkCode = clean(h.get('k'));
+  if (linkCode.length >= 6) {
+    room = linkCode; store.set('es-room', room);
+    const w = h.get('w');
+    if (w && PEOPLE[w] && !me) { me = w; store.set('es-me', me); }
+    history.replaceState(null, '', location.pathname);
+  }
+  route();
+})();
+</script>
+</body>
+</html>
