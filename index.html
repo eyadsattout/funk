@@ -326,6 +326,15 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     });
   }
   function setRemoteMuted(m){ remotes().forEach(a => { a.muted = m; }); }
+  // iOS hält Ton manchmal still an (z. B. wenn das Mikrofon an/aus geht): sofort wieder starten
+  function guardAudio(a){
+    if (a._guarded) return; a._guarded = true;
+    a.addEventListener('pause', () => { if (running && a.srcObject) setTimeout(playAll, 250); });
+    a.addEventListener('emptied', () => { if (running && a.srcObject) setTimeout(playAll, 250); });
+  }
+  function watchStream(s){
+    s.getAudioTracks().forEach(tr => { tr.addEventListener('unmute', () => playAll()); });
+  }
   function anyPaused(){ return remotes().some(a => a.srcObject && a.paused); }
 
   function setStatus(state, text){
@@ -364,7 +373,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
     }
     renderTalkBtn();
   }
-  setInterval(() => { if (running) { D.expire(); G.expire(); } }, 1000);
+  setInterval(() => { if (running) { D.expire(); G.expire(); if (anyPaused()) playAll(); } }, 1000);
 
   function startTalk(){
     if (talking || $('talk').disabled || !track) return;
@@ -450,10 +459,20 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       later(() => { if (!(call && call.open)) dial(); }, 10000);
     }
     function wireCall(c){
-      c.on('stream', remote => { $('remote').srcObject = remote; playAll(); setStatus('on', 'Verbunden mit ' + PEOPLE[you()].name); });
+      c.on('stream', remote => {
+        const a = $('remote'); guardAudio(a); watchStream(remote);
+        if (a.srcObject !== remote) a.srcObject = remote;
+        playAll(); setStatus('on', 'Verbunden mit ' + PEOPLE[you()].name);
+      });
       c.on('close', () => lost(c)); c.on('error', () => lost(c));
-      const pc = c.peerConnection;
-      if (pc) pc.addEventListener('iceconnectionstatechange', () => { if (['failed','disconnected','closed'].includes(pc.iceConnectionState)) lost(c); });
+      // Kurze Netz-Wackler ("disconnected") erholen sich oft von allein: 8 s warten statt sofort neu verbinden
+      const pc = c.peerConnection; let wobble = null;
+      if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+        const s = pc.iceConnectionState;
+        if (s === 'failed' || s === 'closed') { clearTimeout(wobble); lost(c); }
+        else if (s === 'disconnected') { clearTimeout(wobble); wobble = setTimeout(() => { if (['disconnected','failed'].includes(pc.iceConnectionState)) lost(c); }, 8000); }
+        else if (s === 'connected' || s === 'completed') { clearTimeout(wobble); playAll(); }
+      });
     }
     function wireConn(c){
       c.on('open', () => c.send({ t: 'hello', name: myName(), photo: myPhoto() }));
@@ -569,6 +588,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       k.on('stream', remote => {
         const x = m(k.peer);
         if (!x.audio) { x.audio = document.createElement('audio'); x.audio.className = 'rem'; x.audio.autoplay = true; x.audio.setAttribute('playsinline', ''); document.body.appendChild(x.audio); }
+        guardAudio(x.audio); watchStream(remote);
         x.audio.srcObject = remote; playAll(); updateStatus();
       });
     }
