@@ -331,23 +331,57 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   function setStatus(state, text){
     $('dot').className = 'dot' + (state === 'on' ? ' on' : state === 'off' ? ' off' : '');
     $('statusText').textContent = text;
-    $('talk').disabled = state !== 'on';
+    connected = state === 'on'; renderTalkBtn();
     if (mode === 'duo') { $('youSt').textContent = state === 'on' ? 'online' : 'offline'; $('youSt').classList.toggle('on', state === 'on'); }
   }
 
+  // ---------- Mikrofon-Sperre: nur eine Person spricht ----------
+  // Wer spricht, sendet alle 2 s ein Lebenszeichen. Ohne Lebenszeichen (6 s) wird die Sperre frei.
+  // Drücken zwei gleichzeitig: Wer früher gedrückt hat (Zeit + Name), gewinnt. Beide Seiten rechnen gleich.
+  let connected = false, myTalkTs = 0, heartbeat = null;
+  const TALK_TIMEOUT = 6000;
+  function myKey(){ return mode === 'group' ? G.id() : me; }
+  function othersTalking(){ return mode === 'duo' ? D.talkers() : mode === 'group' ? G.talkers() : []; }
+  function renderTalkBtn(){
+    const b = $('talk'), others = othersTalking();
+    if (talking) return;
+    if (others.length) {
+      b.disabled = true; b.classList.add('locked');
+      b.innerHTML = '<span class="ico">🔒</span>' + escapeHtml(others[0]) + '<br>spricht …';
+    } else {
+      b.disabled = !connected; b.classList.remove('locked');
+      b.innerHTML = '<span class="ico">🎙️</span>Halten &amp;<br>sprechen';
+    }
+  }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+  // true, wenn die andere Person den Vorrang hat
+  function theyWin(ts, by){ return ts < myTalkTs || (ts === myTalkTs && String(by) < String(myKey())); }
+  function talkMsg(on){ return { t: 'talk', on, ts: myTalkTs, by: myKey() }; }
+  // Wird bei jeder eingehenden "talk"-Nachricht aufgerufen
+  function onRemoteTalk(d, name){
+    if (d.on && talking && typeof d.ts === 'number' && theyWin(d.ts, d.by)) {
+      stopTalk(); $('incoming').textContent = name + ' war schneller …'; beep(300, 0.15);
+    }
+    renderTalkBtn();
+  }
+  setInterval(() => { if (running) { D.expire(); G.expire(); } }, 1000);
+
   function startTalk(){
     if (talking || $('talk').disabled || !track) return;
-    talking = true; track.enabled = true; setRemoteMuted(true);
+    if (othersTalking().length) { beep(300, 0.12); return; }
+    talking = true; myTalkTs = Date.now(); track.enabled = true; setRemoteMuted(true);
     $('talk').classList.add('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Ich höre<br>dich …';
     if (mode === 'duo') $('mePerson').classList.add('speaking'); else renderCrew();
-    broadcast({ t: 'talk', on: true }); beep(660, 0.07);
+    broadcast(talkMsg(true)); beep(660, 0.07);
+    clearInterval(heartbeat); heartbeat = setInterval(() => { if (talking) broadcast(talkMsg(true)); }, 2000);
   }
   function stopTalk(){
     if (!talking) return;
-    talking = false; if (track) track.enabled = false; setRemoteMuted(false);
-    $('talk').classList.remove('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Halten &amp;<br>sprechen';
+    talking = false; clearInterval(heartbeat); if (track) track.enabled = false; setRemoteMuted(false);
+    $('talk').classList.remove('active');
     $('mePerson').classList.remove('speaking'); if (mode === 'group') renderCrew();
-    broadcast({ t: 'talk', on: false }); beep(440, 0.07);
+    broadcast(talkMsg(false)); beep(440, 0.07);
+    renderTalkBtn();
     if (anyPaused()) playAll();
   }
   function broadcast(m){ if (mode === 'duo') D.send(m); else if (mode === 'group') G.sendAll(m); }
@@ -425,15 +459,18 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       c.on('open', () => c.send({ t: 'hello', name: myName(), photo: myPhoto() }));
       c.on('data', d => {
         if (!d) return;
-        if (d.t === 'talk') talkingIn(d.on);
+        if (d.t === 'talk') { onRemoteTalk(d, PEOPLE[you()].name); talkingIn(d.on); }
         if (d.t === 'hello' && typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) { store.set('es-photo-' + you(), d.photo); paintHome(); }
       });
       c.on('close', () => { if (conn === c) conn = null; });
     }
+    let pTalking = false, pSeen = 0;
     function talkingIn(on){
-      $('youPerson').classList.toggle('speaking', !!on);
-      $('incoming').textContent = on ? PEOPLE[you()].name + ' spricht …' : '';
-      if (on) { beep(880, 0.09); if (anyPaused()) playAll(); }
+      const was = pTalking; pTalking = !!on; if (on) pSeen = Date.now();
+      $('youPerson').classList.toggle('speaking', pTalking);
+      $('incoming').textContent = pTalking ? PEOPLE[you()].name + ' spricht …' : '';
+      if (pTalking && !was) { beep(880, 0.09); if (anyPaused()) playAll(); }
+      renderTalkBtn();
     }
     function lost(c){
       if (c !== call) return;
@@ -447,6 +484,8 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       start(){ paintHome(); open(); },
       stop(){ clearTimeout(timer); talkingIn(false); closeLinks(); if (peer) { try { peer.destroy(); } catch(e){} peer = null; } $('remote').srcObject = null; },
       send(m){ try { if (conn && conn.open) conn.send(m); } catch(e){} },
+      talkers(){ return pTalking ? [PEOPLE[you()].name] : []; },
+      expire(){ if (pTalking && Date.now() - pSeen > TALK_TIMEOUT) talkingIn(false); },
       wake(){ if (!peer || peer.destroyed || peer.disconnected) restart(); else if (me === 'shatha' && !(call && call.open)) dial(); }
     };
   })();
@@ -515,8 +554,10 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
           if (typeof d.photo === 'string' && d.photo.startsWith('data:image/') && d.photo.length < 400000) x.photo = d.photo;
           renderCrew(); updateStatus();
         } else if (d.t === 'talk') {
-          x.talking = !!d.on; renderCrew(); showIncoming();
-          if (d.on) { beep(880, 0.09); if (anyPaused()) playAll(); }
+          onRemoteTalk(d, x.name);
+          const was = x.talking; x.talking = !!d.on; if (d.on) x.seen = Date.now();
+          renderCrew(); showIncoming(); renderTalkBtn();
+          if (d.on && !was) { beep(880, 0.09); if (anyPaused()) playAll(); }
         } else if (d.t === 'roster' && Array.isArray(d.ids)) {
           d.ids.forEach(id => { if (typeof id === 'string' && id !== myId && shouldDial(id)) link(id); });
         }
@@ -535,7 +576,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       const x = members.get(id); if (!x || x.conn !== c) return;
       try { x.call && x.call.close(); } catch(e){}
       if (x.audio) { x.audio.srcObject = null; x.audio.remove(); }
-      members.delete(id); renderCrew(); showIncoming(); updateStatus();
+      members.delete(id); renderCrew(); showIncoming(); updateStatus(); renderTalkBtn();
       if (isHub) sendRoster();
       if (id === hubId() && running) later(restart, 800 + Math.random() * 2200); // Zentrale weg: neu verteilen
     }
@@ -563,6 +604,13 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       start(){ members.clear(); renderCrew(); claim(); },
       stop(){ clearTimeout(timer); closeAll(); if (peer) { try { peer.destroy(); } catch(e){} peer = null; } $('incoming').textContent = ''; },
       sendAll(msg){ online().forEach(x => { try { x.conn.send(msg); } catch(e){} }); },
+      id(){ return myId; },
+      talkers(){ return online().filter(x => x.talking).map(x => x.name); },
+      expire(){
+        let changed = false;
+        members.forEach(x => { if (x.talking && Date.now() - (x.seen || 0) > TALK_TIMEOUT) { x.talking = false; changed = true; } });
+        if (changed) { renderCrew(); showIncoming(); renderTalkBtn(); }
+      },
       list(){ return online(); },
       wake(){ if (!peer || peer.destroyed || peer.disconnected) restart(); }
     };
