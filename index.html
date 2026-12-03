@@ -141,6 +141,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       <div class="person" id="youPerson"><div class="ava" id="youAva"></div><span id="youName"></span><span class="st" id="youSt">offline</span></div>
     </div>
     <div id="incoming"></div>
+    <button class="glow hidden" id="unlockBtn" style="margin-top:8px">🔊 Tippe hier, um <span id="unlockName"></span> zu hören</button>
     <div id="talkWrap"><button id="talk" disabled><span class="ico">🎙️</span>Halten &amp;<br>sprechen</button></div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinde …</span></div>
     <p class="small" style="text-align:center;margin:6px 0 12px">Bildschirm bleibt an, solange die App offen ist.</p>
@@ -255,8 +256,9 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       } else console.warn(err);
     });
     p.on('disconnected', () => { if (p === peer && running) { try { p.reconnect(); } catch(e){ retryLater(restartPeer, 3000); } } });
-    p.on('call', c => { if (call && call.open) { c.close(); return; } call = c; c.answer(stream); wireCall(c); });
-    p.on('connection', c => { if (conn && conn.open) { c.close(); return; } conn = c; wireConn(c); });
+    // Neuester Anruf gewinnt: so passen beide Seiten immer zusammen
+    p.on('call', c => { const old = call; call = c; c.answer(stream); wireCall(c); if (old) { try { old.close(); } catch(e){} } });
+    p.on('connection', c => { const old = conn; conn = c; wireConn(c); if (old) { try { old.close(); } catch(e){} } });
   }
   function restartPeer(){
     if (!running) return;
@@ -268,14 +270,16 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   function dial(){
     if (!running || !peer || peer.destroyed || me !== 'shatha') return;
     if (call && call.open) return;
+    const oldCall = call, oldConn = conn;
     conn = peer.connect(peerId(you()), { reliable: true }); wireConn(conn);
     call = peer.call(peerId(you()), stream); wireCall(call);
-    retryLater(() => { if (!(call && call.open)) dial(); }, 6000);
+    try { oldCall && oldCall.close(); } catch(e){} try { oldConn && oldConn.close(); } catch(e){}
+    retryLater(() => { if (!(call && call.open)) dial(); }, 10000);
   }
 
   function wireCall(c){
     c.on('stream', remote => {
-      const a = $('remote'); a.srcObject = remote; a.play().catch(() => {});
+      $('remote').srcObject = remote; playRemote();
       setStatus('on', 'Verbunden mit ' + PEOPLE[you()].name);
     });
     c.on('close', () => lost(c)); c.on('error', () => lost(c));
@@ -322,10 +326,19 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
       o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (dur || 0.08) + 0.02);
     } catch(e){}
   }
+  function playRemote(){
+    const a = $('remote');
+    if (!a.srcObject) return;
+    a.muted = talking; a.volume = 1;
+    if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+    const p = a.play();
+    if (p && p.then) p.then(() => $('unlockBtn').classList.add('hidden'))
+                     .catch(() => { $('unlockName').textContent = PEOPLE[you()].name; $('unlockBtn').classList.remove('hidden'); });
+  }
   function partnerTalking(on){
     $('youPerson').classList.toggle('speaking', !!on);
     $('incoming').textContent = on ? PEOPLE[you()].name + ' spricht …' : '';
-    if (on) beep(880, 0.09);
+    if (on) { beep(880, 0.09); if ($('remote').paused) playRemote(); }
   }
   function startTalk(){
     if (talking || $('talk').disabled) return;
@@ -337,6 +350,7 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   function stopTalk(){
     if (!talking) return;
     talking = false; if (track) track.enabled = false; $('remote').muted = false;
+    if ($('remote').paused) playRemote();
     $('talk').classList.remove('active'); $('talk').innerHTML = '<span class="ico">🎙️</span>Halten &amp;<br>sprechen';
     $('mePerson').classList.remove('speaking');
     send({ t: 'talk', on: false }); beep(440, 0.07);
@@ -372,6 +386,8 @@ footer{display:flex;gap:10px} footer button{font-size:15px;padding:12px}
   }
 
   // ---------- Bedienung ----------
+  $('unlockBtn').onclick = playRemote;
+  document.addEventListener('pointerdown', () => { if (running && $('remote').paused) playRemote(); }, true);
   const t = $('talk');
   t.addEventListener('pointerdown', e => { e.preventDefault(); try { t.setPointerCapture(e.pointerId); } catch(_){} startTalk(); });
   ['pointerup','pointercancel','lostpointercapture'].forEach(ev => t.addEventListener(ev, stopTalk));
